@@ -1,11 +1,19 @@
 ---
 name: sub2api-image
-description: Generate, edit, and debug high-resolution images through sub2api using TypeScript/Node. Use for sub2api image generation or editing, 4K output, streaming Images or Responses APIs, Cloudflare 524 diagnostics, and partial image capture.
+description: Generate, edit, and debug high-resolution images through sub2api using TypeScript/Node. Use for sub2api image generation or editing, 4K output, non-streaming requests by default, Cloudflare 524 diagnostics, and partial image capture.
 ---
 
 # sub2api-image
 
 Use this skill when the user wants TypeScript/Node image generation or editing through sub2api rather than Codex's built-in image tool.
+
+## 禁止使用流式（重要）
+
+- **默认且必须使用非流式请求**（`stream=false`）。CLI 默认已经是非流式，不要额外传 `--stream`。
+- 原因：部分 sub2api 分组或上游模型不支持 `stream`，开启后会直接报错、返回空结果或中途断开。
+- 只有用户明确要求流式，并且已确认当前分组与模型支持流式时，才允许临时加 `--stream`；其他情况一律禁止。
+- 非流式请求遇到慢速 4K 或 Cloudflare 524 时，优先加大 `--timeout`、检查服务端 keepalive，或换更快的模型/分组；不要靠开启流式绕过。
+- `--partial-images` 只在显式流式时生效，默认不要发送。
 
 ## Workflow
 
@@ -43,7 +51,7 @@ python .\openai_4k_image_request.py "test prompt" --dry-run
 
 Install `python-dotenv` first if Python reports that `dotenv` is missing.
 
-6. Report final image paths, partial image paths, and any Cloudflare/SSE diagnostic in plain language. Never print full API keys.
+6. Report final image paths, partial image paths (only if streaming was explicitly used), and any Cloudflare diagnostic in plain language. Never print full API keys.
 
 ## Edit an existing image (Node entrypoint)
 
@@ -67,8 +75,8 @@ node dist/openai_4k_image_generator.js \
 - Replace `SUB2API_BASE_URL` with the user's own deployed sub2api domain.
 - The Node entrypoint accepts a base URL with or without a trailing `/v1`. Credentials resolve in this order: process environment, then a `.env` next to the skill, then the saved user config. Prefer `--setup` over hand-editing `.env`, because `skills add --copy` wipes files inside the skill directory; do not put real keys in skill files or examples.
 - Treat 4K as explicit pixel sizes: `3840x2160` or `2160x3840`.
-- Streaming is enabled by default to avoid Cloudflare 524 during slow 4K generation.
+- Streaming is disabled by default because some sub2api groups/upstream models reject `stream=true`. Do not enable it unless the user explicitly asks and the upstream is confirmed to support it.
 - `*-partial-XX.png` files are diagnostics only; final images are saved as `<prefix>-XX.png`.
-- `openai_4k_image_request.py` is a standalone Python fallback that supports `/v1/images/generations`, `/v1/responses`, `--input-image`, streaming SSE, and `--dry-run`.
+- `openai_4k_image_request.py` is a standalone Python fallback that supports `/v1/images/generations`, `/v1/responses`, `--input-image`, non-streaming requests by default, opt-in SSE via `--stream`, and `--dry-run`.
 - After editing TypeScript, run `npm test` and `npm run build`; distribute the rebuilt `dist/` together with the source so the normal entrypoint includes the fix.
 - The bundled `dist/` directory is enough for normal use; use `scripts/` only for development or debugging.

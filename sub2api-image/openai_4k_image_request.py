@@ -346,8 +346,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--output-dir", default=".")
     parser.add_argument("--prefix", default="")
-    parser.add_argument("--stream", dest="stream", action="store_true", default=True)
-    parser.add_argument("--no-stream", dest="stream", action="store_false")
+    parser.add_argument(
+        "--stream",
+        dest="stream",
+        action="store_true",
+        default=False,
+        help="Opt in to SSE streaming; not recommended because some upstreams/models reject stream=true.",
+    )
+    parser.add_argument("--no-stream", dest="stream", action="store_false", help="Default; send a non-streaming request.")
     parser.add_argument("--partial-images", type=int, default=1)
     parser.add_argument("--dry-run", action="store_true", help="Print URL and JSON body without sending.")
     return parser.parse_args()

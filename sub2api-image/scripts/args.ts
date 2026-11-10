@@ -64,7 +64,8 @@ export function defaultOptions(): Options {
     timeout: 300,
     outputDir: ".",
     prefix: "",
-    stream: true,
+    // Streaming is opt-in only: some sub2api groups/upstream models reject `stream`.
+    stream: false,
     partialImages: 1,
     setup: false,
     dryRun: false,
@@ -202,8 +203,9 @@ Options:
   --timeout SECONDS              Defaults to 300
   --output-dir DIR               Defaults to .
   --prefix PREFIX
-  --stream / --no-stream         Streaming defaults on
-  --partial-images NUMBER        Defaults to 1
+  --no-stream                    Default; streaming is forbidden unless the upstream supports it
+  --stream                       Opt-in only: some upstreams/models reject stream=true
+  --partial-images NUMBER        Only used with --stream; defaults to 1
   --dry-run
 `);
 }

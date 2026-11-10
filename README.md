@@ -6,9 +6,11 @@
 
 [![skills.sh](https://skills.sh/b/CaroLe-prw/sub2api-image)](https://skills.sh/CaroLe-prw/sub2api-image)
 
-这是一个 Codex 可用的 agent skill，同时也是一个 TypeScript CLI，用来通过 sub2api 的 OpenAI-compatible endpoint 生成、流式接收、保存和调试高分辨率 AI 图片。
+这是一个 Codex 可用的 agent skill，同时也是一个 TypeScript CLI，用来通过 sub2api 的 OpenAI-compatible endpoint 生成、保存和调试高分辨率 AI 图片。
 
-当你需要基于本地 `SUB2API_BASE_URL` / `SUB2API_API_KEY` 调用 `/v1/images/generations` 或 `/v1/responses` 时可以使用它，尤其适合 `3840x2160`、`2160x3840` 这类 4K 输出、streaming partial-image 诊断，以及 Cloudflare 524 timeout 排查。
+当你需要基于本地 `SUB2API_BASE_URL` / `SUB2API_API_KEY` 调用 `/v1/images/generations` 或 `/v1/responses` 时可以使用它，尤其适合 `3840x2160`、`2160x3840` 这类 4K 输出、默认非流式请求、按需 partial-image 诊断，以及 Cloudflare 524 timeout 排查。
+
+> **禁止使用流式**：默认 `stream=false`。部分 sub2api 分组/上游模型不支持 `stream`，开启后会报错、返回空结果或中断。只有用户明确要求且确认当前分组与模型支持流式时，才允许临时使用 `--stream`。
 
 ## 一键安装（安装时直接输入 env）
 
@@ -100,8 +102,8 @@ npx skills add CaroLe-prw/sub2api-image --skill sub2api-image --all --copy
 
 - 首次运行 `--setup` 交互式收集 `SUB2API_BASE_URL` 和 `SUB2API_API_KEY`，保存到用户级配置，重装 skill 不会丢失
 - 为 `3840x2160` 或 `2160x3840` 生成明确的 4K payload
-- 默认使用 streaming request，降低慢速 4K 任务遇到 Cloudflare 524 的概率
-- 从 SSE event 中捕获 final image 和 partial diagnostic image
+- 默认使用 non-streaming request（`stream=false`），避免不支持流式的分组/上游模型直接失败
+- 仅在显式 `--stream` 且上游支持时，从 SSE event 中捕获 final image 和 partial diagnostic image
 - 支持 `/v1/images/generations` 和 `/v1/responses`
 - 返回保存的图片路径和诊断信息，同时不会打印完整 API key
 
@@ -179,14 +181,14 @@ python .\openai_4k_image_request.py `
   --output-dir output
 ```
 
-这个脚本适合在不想进入 Node/TypeScript 工具链时，直接发起 sub2api/OpenAI-compatible 图片生成请求。它会读取 `.env` 或 `--setup` 保存的用户级配置中的 `SUB2API_BASE_URL`、`SUB2API_API_KEY` 和 `SUB2API_USER_AGENT`，默认使用 `gpt-image-2`、`3840x2160`、`stream=true` 和 `partial_images=1`。
+这个脚本适合在不想进入 Node/TypeScript 工具链时，直接发起 sub2api/OpenAI-compatible 图片生成请求。它会读取 `.env` 或 `--setup` 保存的用户级配置中的 `SUB2API_BASE_URL`、`SUB2API_API_KEY` 和 `SUB2API_USER_AGENT`，默认使用 `gpt-image-2`、`3840x2160` 和 `stream=false`。
 
 Python 脚本支持：
 
 - `/v1/images/generations`：默认 endpoint
 - `/v1/responses`：通过 `--endpoint responses` 启用
 - `--input-image ./input.png`：在 Responses API 中附带本地图片、URL 或 data URL
-- streaming SSE：解析 final image 和 partial image event
+- 默认非流式请求；仅显式 `--stream` 且上游支持时解析 SSE 的 final image 和 partial image event
 - `--dry-run`：只打印 URL 和 JSON body，不发送请求
 
 首次使用前安装 Python 依赖：
@@ -208,7 +210,9 @@ python .\openai_4k_image_request.py "test prompt" --dry-run
 - `--endpoint images`：使用 `/v1/images/generations`
 - `--endpoint responses`：使用 `/v1/responses`
 - `--input-image ./input.png`：配合 `--endpoint responses` 使用 input image
-- `--no-stream`：调试 non-streaming 行为
+- `--no-stream`：默认行为；不要开启流式
+- `--stream`：逃生口，仅当用户明确要求且上游确认支持时使用
+- `--partial-images NUMBER`：仅在 `--stream` 生效时有用
 - `--dry-run`：只打印 URL 和 JSON body，不发送请求
 
 ## 仓库结构
@@ -274,8 +278,8 @@ npx skills add CaroLe-prw/sub2api-image --list
 ## 诊断
 
 - `1010`：请求到达 sub2api 前被 Cloudflare 拦截。为 `/v1/*` 添加或调整 WAF Skip rule。
-- `524`：请求已到达 origin，但没有在限定时间内完成。保持 streaming 开启，并检查服务端 keepalive。
-- `partial image received`：stream 仍然存活，上游图片生成已经开始。
+- `524`：请求已到达 origin，但没有在限定时间内完成。默认不要为此开启流式；优先加大 `--timeout`、检查服务端 keepalive，或换更快的模型/分组。仅在上游确认支持且用户明确要求时才用 `--stream`。
+- `partial image received`：仅在显式流式时出现，说明 stream 仍然存活，上游图片生成已经开始。
 - `*-partial-XX.png`：partial diagnostic image，不是最终 4K 输出。
 - `<prefix>-XX.png`：最终保存的图片。
 
@@ -287,7 +291,7 @@ npm test
 npm run build
 ```
 
-测试覆盖 argument defaults、payload construction、URL selection、final image SSE extraction、partial image SSE extraction、response summaries 和 API key masking。
+测试覆盖 argument defaults（默认非流式）、payload construction、URL selection、final image SSE extraction、partial image SSE extraction、response summaries 和 API key masking。
 
 ## Topics
 

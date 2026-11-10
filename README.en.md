@@ -6,9 +6,11 @@
 
 [![skills.sh](https://skills.sh/b/CaroLe-prw/sub2api-image)](https://skills.sh/CaroLe-prw/sub2api-image)
 
-A Codex-compatible agent skill and TypeScript CLI for generating, streaming, saving, and debugging high-resolution AI images through a sub2api OpenAI-compatible endpoint.
+A Codex-compatible agent skill and TypeScript CLI for generating, saving, and debugging high-resolution AI images through a sub2api OpenAI-compatible endpoint.
 
-Use it when you need a local `SUB2API_BASE_URL` / `SUB2API_API_KEY` based image workflow for `/v1/images/generations` or `/v1/responses`, especially 4K outputs such as `3840x2160` and `2160x3840`, streaming partial-image diagnostics, and Cloudflare 524 timeout troubleshooting.
+Use it when you need a local `SUB2API_BASE_URL` / `SUB2API_API_KEY` based image workflow for `/v1/images/generations` or `/v1/responses`, especially 4K outputs such as `3840x2160` and `2160x3840`, non-streaming requests by default, opt-in partial-image diagnostics, and Cloudflare 524 timeout troubleshooting.
+
+> **Streaming is forbidden by default**: requests use `stream=false`. Some sub2api groups/upstream models reject `stream`, producing errors, empty results, or dropped connections. Use `--stream` only when the user explicitly asks and the group/model is confirmed to support it.
 
 ## One-command install (asks for env during install)
 
@@ -100,8 +102,8 @@ The skill will:
 
 - run `--setup` on first use to collect `SUB2API_BASE_URL` and `SUB2API_API_KEY` into a user-level config that survives reinstalls
 - generate explicit 4K payloads for `3840x2160` or `2160x3840`
-- prefer streaming requests so slow 4K jobs can avoid Cloudflare 524 failures
-- capture final images and partial diagnostic images from SSE events
+- default to non-streaming requests (`stream=false`) so groups/upstream models that reject streaming keep working
+- capture final images and partial diagnostic images from SSE only when `--stream` is explicitly enabled and supported by the upstream
 - support both `/v1/images/generations` and `/v1/responses`
 - report saved image paths and diagnostics without printing full API keys
 
@@ -179,14 +181,14 @@ python .\openai_4k_image_request.py `
   --output-dir output
 ```
 
-Use this script when you want to send sub2api/OpenAI-compatible image generation requests without entering the Node/TypeScript toolchain. It reads `SUB2API_BASE_URL`, `SUB2API_API_KEY`, and `SUB2API_USER_AGENT` from `.env`, and defaults to `gpt-image-2`, `3840x2160`, `stream=true`, and `partial_images=1`.
+Use this script when you want to send sub2api/OpenAI-compatible image generation requests without entering the Node/TypeScript toolchain. It reads `SUB2API_BASE_URL`, `SUB2API_API_KEY`, and `SUB2API_USER_AGENT` from `.env`, and defaults to `gpt-image-2`, `3840x2160`, and `stream=false`.
 
 The Python script supports:
 
 - `/v1/images/generations`: the default endpoint
 - `/v1/responses`: enable with `--endpoint responses`
 - `--input-image ./input.png`: include a local image, URL, or data URL for the Responses API
-- streaming SSE: parse final image and partial image events
+- non-streaming requests by default; parses SSE final/partial image events only with explicit `--stream` and upstream support
 - `--dry-run`: print the URL and JSON body without sending a request
 
 Install the Python dependency before first use:
@@ -208,7 +210,9 @@ python .\openai_4k_image_request.py "test prompt" --dry-run
 - `--endpoint images` for `/v1/images/generations`
 - `--endpoint responses` for `/v1/responses`
 - `--input-image ./input.png` with `--endpoint responses`
-- `--no-stream` to debug non-streaming behavior
+- `--no-stream`: the default; do not enable streaming
+- `--stream`: escape hatch, only when the user explicitly asks and the upstream supports it
+- `--partial-images NUMBER`: only useful with `--stream`
 - `--dry-run` to print URL and JSON body without sending
 
 ## Repository Layout
@@ -272,8 +276,8 @@ npx skills add CaroLe-prw/sub2api-image --list
 ## Diagnostics
 
 - `1010`: Cloudflare blocked the request before it reached sub2api. Add or adjust WAF Skip rules for `/v1/*`.
-- `524`: The request reached the origin but did not complete fast enough. Keep streaming enabled and check server-side keepalive behavior.
-- `partial image received`: The stream is alive and upstream generation started.
+- `524`: The request reached the origin but did not complete fast enough. Do not enable streaming just to work around it; raise `--timeout`, check server-side keepalive, or use a faster model/group. Use `--stream` only when the upstream supports it and the user explicitly asks.
+- `partial image received`: only appears with explicit streaming; the stream is alive and upstream generation started.
 - `*-partial-XX.png`: Partial diagnostic image. It is not the final 4K output.
 - `<prefix>-XX.png`: Final saved image.
 
@@ -285,7 +289,7 @@ npm test
 npm run build
 ```
 
-The tests cover argument defaults, payload construction, URL selection, final image SSE extraction, partial image SSE extraction, response summaries, and API key masking.
+The tests cover argument defaults (non-streaming), payload construction, URL selection, final image SSE extraction, partial image SSE extraction, response summaries, and API key masking.
 
 ## Topics
 

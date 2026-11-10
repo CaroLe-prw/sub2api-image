@@ -13,24 +13,31 @@ import { buildImagesPayload, buildResponsesPayload } from "./payload.js";
 import { emptyImageResponse, parseSSEText, SSEImageParser } from "./sse.js";
 import { iterB64Images, iterPartialB64Images, responseSummary } from "./save.js";
 
-test("parseArgs defaults to 4K images streaming", () => {
+test("parseArgs defaults to non-streaming 4K images", () => {
   const options = parseArgs(["draw a sword immortal"]);
   assert.equal(options.prompt, "draw a sword immortal");
   assert.equal(options.endpoint, "images");
   assert.equal(options.size, "3840x2160");
   assert.equal(options.quality, "high");
-  assert.equal(options.stream, true);
+  assert.equal(options.stream, false);
   assert.equal(options.partialImages, 1);
 });
 
-test("buildImagesPayload includes stream and partial image controls", () => {
-  const options = parseArgs(["draw a cat", "--size", "2160x3840", "--partial-images", "2"]);
+test("buildImagesPayload omits stream controls by default", () => {
+  const options = parseArgs(["draw a cat", "--size", "2160x3840"]);
   const payload = buildImagesPayload(options);
   assert.equal(payload.model, "gpt-image-2");
   assert.equal(payload.size, "2160x3840");
+  assert.equal(payload.stream, undefined);
+  assert.equal(payload.partial_images, undefined);
+  assert.equal(payload.response_format, "b64_json");
+});
+
+test("buildImagesPayload includes stream controls only when explicitly requested", () => {
+  const options = parseArgs(["draw a cat", "--stream", "--partial-images", "2"]);
+  const payload = buildImagesPayload(options);
   assert.equal(payload.stream, true);
   assert.equal(payload.partial_images, 2);
-  assert.equal(payload.response_format, "b64_json");
 });
 
 test("buildResponsesPayload includes image_generation tool and input image", () => {
@@ -43,6 +50,7 @@ test("buildResponsesPayload includes image_generation tool and input image", () 
   ]);
   const payload = buildResponsesPayload(options);
   assert.equal(payload.model, "gpt-5.4-mini");
+  assert.equal(payload.stream, false);
   assert.deepEqual(payload.tool_choice, { type: "image_generation" });
   const tools = payload.tools as Array<Record<string, unknown>>;
   assert.equal(tools[0].type, "image_generation");
@@ -270,7 +278,7 @@ test("input image selects direct edits with the image model and normalized base 
     assert.equal(req.url, "https://example.com/proxy/v1/images/edits");
     assert.equal(req.payload.model, "gpt-image-2");
     assert.deepEqual(req.payload.images, [{ image_url: "https://example.com/cat.png" }]);
-    assert.equal(req.payload.stream, true);
+    assert.equal(req.payload.stream, undefined);
     assert.equal(req.payload.size, "3840x2160");
     assert.equal(req.payload.tools, undefined);
   }
@@ -302,7 +310,7 @@ test("edit SSE handles partial and final events with type or event-name fallback
   }
 });
 
-test("CLI editing uploads source bytes and saves final bytes from fragmented SSE", async (t) => {
+test("CLI editing with explicit --stream uploads source bytes and saves final bytes from fragmented SSE", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "sub2api-edit-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const source = Buffer.from("source image fixture");
@@ -324,11 +332,31 @@ test("CLI editing uploads source bytes and saves final bytes from fragmented SSE
       controller.close();
     }}), { headers: { "Content-Type": "text/event-stream" } });
   });
-  assert.equal(await run(["add a puppy", "--input-image", input, "--base-url", "https://example.com/v1",
+  assert.equal(await run(["add a puppy", "--input-image", input, "--stream", "--base-url", "https://example.com/v1",
     "--api-key", "test-key", "--output-dir", dir, "--prefix", "edited"]), 0);
   assert.equal(calls, 1);
   assert.deepEqual(readFileSync(join(dir, "edited-01.png")), final);
   assert.deepEqual(readFileSync(input), source);
+});
+
+test("CLI editing defaults to non-streaming JSON and saves the final image", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sub2api-edit-json-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const final = Buffer.from("non-streaming edited image");
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    calls += 1;
+    const body = JSON.parse(init.body as string);
+    assert.equal(body.stream, undefined);
+    assert.equal((init.headers as Record<string, string>).Accept, "application/json");
+    return new Response(JSON.stringify({ data: [{ b64_json: final.toString("base64") }] }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  assert.equal(await run(["edit", "--input-image", "data:image/png;base64,Y2F0", "--base-url", "https://example.com",
+    "--api-key", "test-key", "--output-dir", dir, "--prefix", "plain"]), 0);
+  assert.equal(calls, 1);
+  assert.deepEqual(readFileSync(join(dir, "plain-01.png")), final);
 });
 
 test("partial-only editing saves diagnostics and returns failure without a final or retry", async (t) => {
@@ -340,7 +368,7 @@ test("partial-only editing saves diagnostics and returns failure without a final
     return new Response('event: image_edit.partial_image\ndata: {"b64_json":"cHJldmlldw=="}\n\n',
       { headers: { "Content-Type": "text/event-stream" } });
   });
-  assert.equal(await run(["edit", "--input-image", "data:image/png;base64,Y2F0", "--api-key", "test-key",
+  assert.equal(await run(["edit", "--input-image", "data:image/png;base64,Y2F0", "--stream", "--api-key", "test-key",
     "--base-url", "https://example.com", "--output-dir", dir, "--prefix", "partial"]), 1);
   assert.equal(calls, 1);
   assert.deepEqual(readdirSync(dir), ["partial-partial-01.png"]);
