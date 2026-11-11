@@ -57,7 +57,8 @@ DEFAULT_SIZE = size_options[5]
 # DEFAULT_SIZE = size_options[3]
 DEFAULT_QUALITY = "high"
 DEFAULT_IMAGES_MODEL = "gpt-image-2"
-DEFAULT_RESPONSES_MODEL = "gpt-5.4-mini"
+# No default text model: the Responses route must name one explicitly.
+DEFAULT_RESPONSES_MODEL = ""
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -331,7 +332,11 @@ def parse_args() -> argparse.Namespace:
         help="Use /v1/images/generations or /v1/responses.",
     )
     parser.add_argument("--image-model", default=DEFAULT_IMAGES_MODEL)
-    parser.add_argument("--responses-model", default=DEFAULT_RESPONSES_MODEL)
+    parser.add_argument(
+        "--responses-model",
+        default=DEFAULT_RESPONSES_MODEL,
+        help="Required with --endpoint responses; never guess it.",
+    )
     parser.add_argument(
         "--input-image",
         default="",
@@ -373,6 +378,20 @@ def main() -> int:
     if args.input_image and args.endpoint != "responses":
         print("--input-image is only supported with --endpoint responses.", file=sys.stderr)
         return 2
+
+    if args.endpoint == "responses" and not args.responses_model.strip():
+        print(
+            "--endpoint responses requires an explicit --responses-model; refusing to guess a text model. "
+            "Image-only groups reject text models, so use the default images endpoint instead.",
+            file=sys.stderr,
+        )
+        return 2
+    if args.endpoint == "responses" and args.responses_model.strip().startswith("gpt-5.5"):
+        print(
+            "warning: gpt-5.5 is retired on ChatGPT-sign-in upstreams; "
+            "use the default images endpoint unless this key's group still serves it.",
+            file=sys.stderr,
+        )
 
     base_url = args.base_url.strip().rstrip("/")
     if base_url.endswith("/v1"):

@@ -186,7 +186,7 @@ Use this script when you want to send sub2api/OpenAI-compatible image generation
 The Python script supports:
 
 - `/v1/images/generations`: the default endpoint
-- `/v1/responses`: enable with `--endpoint responses`
+- `/v1/responses`: advanced escape hatch; requires an explicit `--responses-model` and a group with a usable text model (never guess `gpt-5.5`, which is retired)
 - `--input-image ./input.png`: include a local image, URL, or data URL for the Responses API
 - non-streaming requests by default; parses SSE final/partial image events only with explicit `--stream` and upstream support
 - `--dry-run`: print the URL and JSON body without sending a request
@@ -208,7 +208,8 @@ python .\openai_4k_image_request.py "test prompt" --dry-run
 - `--size 3840x2160` for landscape 4K
 - `--size 2160x3840` for portrait 4K
 - `--endpoint images` for `/v1/images/generations`
-- `--endpoint responses` for `/v1/responses`
+- `--endpoint responses`: advanced escape hatch; its top-level `model` is a text model, so image-only groups cannot use it. Requires an explicit `--responses-model`.
+- `--responses-model MODEL`: only with `--endpoint responses`; no default, never guess `gpt-5.5`
 - `--input-image ./input.png` with `--endpoint responses`
 - `--no-stream`: the default; do not enable streaming
 - `--stream`: escape hatch, only when the user explicitly asks and the upstream supports it
@@ -278,6 +279,7 @@ npx skills add CaroLe-prw/sub2api-image --list
 - `1010`: Cloudflare blocked the request before it reached sub2api. Add or adjust WAF Skip rules for `/v1/*`.
 - `524`: The request reached the origin but did not complete fast enough. Do not enable streaming just to work around it; raise `--timeout`, check server-side keepalive, or use a faster model/group. Use `--stream` only when the upstream supports it and the user explicitly asks.
 - `partial image received`: only appears with explicit streaming; the stream is alive and upstream generation started.
+- `gpt-5.5` or another text model in request logs: that is the Responses route or the built-in image tool, not this skill's default. Use the default images/edits route where `model` is only `gpt-image-2`.
 - `*-partial-XX.png`: Partial diagnostic image. It is not the final 4K output.
 - `<prefix>-XX.png`: Final saved image.
 

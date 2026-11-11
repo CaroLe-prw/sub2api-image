@@ -45,6 +45,8 @@ test("buildResponsesPayload includes image_generation tool and input image", () 
     "edit this",
     "--endpoint",
     "responses",
+    "--responses-model",
+    "gpt-5.4-mini",
     "--input-image",
     "https://example.com/input.png",
   ]);
@@ -63,8 +65,18 @@ test("buildRequest selects images or responses URL", () => {
   const imageReq = buildRequest(parseArgs(["x", "--base-url", "https://your-sub2api.example.com/"]));
   assert.equal(imageReq.url, "https://your-sub2api.example.com/v1/images/generations");
 
-  const responsesReq = buildRequest(parseArgs(["x", "--endpoint", "responses", "--base-url", "https://your-sub2api.example.com/"]));
+  const responsesReq = buildRequest(parseArgs([
+    "x", "--endpoint", "responses", "--responses-model", "gpt-5.4-mini",
+    "--base-url", "https://your-sub2api.example.com/",
+  ]));
   assert.equal(responsesReq.url, "https://your-sub2api.example.com/v1/responses");
+});
+
+test("responses route refuses to guess a text model", () => {
+  assert.throws(
+    () => buildRequest(parseArgs(["x", "--endpoint", "responses", "--base-url", "https://example.com"])),
+    /requires an explicit --responses-model/,
+  );
 });
 
 test("parseSSEText extracts final images API event", () => {
@@ -297,6 +309,50 @@ test("explicit Responses editing retains the selected text model", () => {
   assert.equal(req.payload.model, "supported-text-model");
   assert.equal(req.payload.images, undefined);
   assert.equal((req.payload.input as any[])[0].content[1].image_url, "data:image/png;base64,Y2F0");
+});
+
+test("responses route fails fast when the text model is unavailable to the key", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sub2api-models-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    calls += 1;
+    assert.equal(url, "https://example.com/v1/models");
+    return new Response(JSON.stringify({ data: [{ id: "gpt-image-2" }] }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  await assert.rejects(
+    () => run(["draw", "--endpoint", "responses", "--responses-model", "gpt-5.5",
+      "--base-url", "https://example.com", "--api-key", "test-key", "--output-dir", dir]),
+    /not available to this API key/,
+  );
+  assert.equal(calls, 1);
+});
+
+test("responses route proceeds when the text model is listed by the key", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sub2api-responses-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const final = Buffer.from("responses image");
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    calls += 1;
+    if (url.endsWith("/v1/models")) {
+      return new Response(JSON.stringify({ data: [{ id: "gpt-5.4-mini" }] }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    assert.equal(url, "https://example.com/v1/responses");
+    const body = JSON.parse(init.body as string);
+    assert.equal(body.model, "gpt-5.4-mini");
+    return new Response(JSON.stringify({ output: [{ type: "image_generation_call", result: final.toString("base64") }] }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  });
+  assert.equal(await run(["draw", "--endpoint", "responses", "--responses-model", "gpt-5.4-mini",
+    "--base-url", "https://example.com", "--api-key", "test-key", "--output-dir", dir, "--prefix", "resp"]), 0);
+  assert.equal(calls, 2);
+  assert.deepEqual(readFileSync(join(dir, "resp-01.png")), final);
 });
 
 test("edit SSE handles partial and final events with type or event-name fallback", () => {

@@ -16,6 +16,13 @@ export function buildRequest(options: Options): { url: string; payload: Record<s
   if (endpoint === "edits" && !options.inputImage) {
     throw new UsageError("--input-image is required with --endpoint edits");
   }
+  if (endpoint === "responses" && !options.responsesModel.trim()) {
+    throw new UsageError(
+      "--endpoint responses requires an explicit --responses-model; refusing to guess a text model. " +
+        "The Responses route puts that text model in the top-level `model`, and image-only groups reject it. " +
+        "Use the default images/edits route (gpt-image-2) instead.",
+    );
+  }
   return {
     url: endpoint === "responses"
       ? `${baseUrl}/v1/responses`
@@ -23,6 +30,51 @@ export function buildRequest(options: Options): { url: string; payload: Record<s
     payload: endpoint === "responses" ? buildResponsesPayload(options) : buildImagesPayload(options),
   };
 }
+
+async function ensureResponsesModelAvailable(options: Options): Promise<void> {
+  const model = options.responsesModel.trim();
+  if (!model) {
+    return;
+  }
+  if (/^gpt-5\.5($|-)/i.test(model)) {
+    console.warn(
+      "warning: gpt-5.5 is retired on ChatGPT-sign-in upstreams. " +
+        "Use the default images/edits route (gpt-image-2) unless this key's group still serves it.",
+    );
+  }
+
+  const baseUrl = options.baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+  try {
+    const response = await fetch(`${baseUrl}/v1/models`, {
+      headers: {
+        Authorization: `Bearer ${options.apiKey}`,
+        Accept: "application/json",
+        "User-Agent": options.userAgent.trim(),
+      },
+      signal: AbortSignal.timeout(Math.min(options.timeout, 15) * 1000),
+    });
+    if (!response.ok) {
+      return;
+    }
+    const body = (await response.json()) as { data?: Array<{ id?: unknown }> };
+    const ids = (body.data ?? [])
+      .map((item) => (typeof item.id === "string" ? item.id : ""))
+      .filter((id): id is string => Boolean(id));
+    if (ids.length === 0 || ids.includes(model)) {
+      return;
+    }
+    throw new UsageError(
+      `Model "${model}" is not available to this API key. Available models: ${ids.slice(0, 12).join(", ")}. ` +
+        "The Responses route is not usable for image-only groups; use the default images/edits route (gpt-image-2).",
+    );
+  } catch (error) {
+    if (error instanceof UsageError) {
+      throw error;
+    }
+    // Best effort: /v1/models may be unavailable; keep the original request.
+  }
+}
+
 
 export async function run(rawArgs = argv.slice(2)): Promise<number> {
   loadDotEnv();
@@ -73,6 +125,16 @@ export async function run(rawArgs = argv.slice(2)): Promise<number> {
   }
   if (!options.apiKey) {
     throw new UsageError("Missing API key. Set SUB2API_API_KEY or pass --api-key.");
+  }
+
+  console.log(`request: POST ${url}`);
+  console.log(
+    options.endpoint === "responses"
+      ? `model: ${options.responsesModel} (image tool: ${options.imageModel})`
+      : `model: ${options.imageModel}`,
+  );
+  if (options.endpoint === "responses") {
+    await ensureResponsesModelAvailable(options);
   }
 
   const response = options.stream

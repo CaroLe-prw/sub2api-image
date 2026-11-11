@@ -15,6 +15,14 @@ Use this skill when the user wants TypeScript/Node image generation or editing t
 - 非流式请求遇到慢速 4K 或 Cloudflare 524 时，优先加大 `--timeout`、检查服务端 keepalive，或换更快的模型/分组；不要靠开启流式绕过。
 - `--partial-images` 只在显式流式时生效，默认不要发送。
 
+## 禁止用 Responses 路由生图（重要）
+
+- **不要传 `--endpoint responses`，也不要传 `--responses-model`。**
+- 原因：Responses 路由的顶层 `model` 必须是文本模型，图片模型只能放在 `tools[].model`。sub2api 的图片分组通常只开放图片模型，文本模型会被直接拒绝；`gpt-5.5` 已经下架，更不能拿它来生图。
+- 生图和改图一律走默认的 `/v1/images/generations` / `/v1/images/edits`，请求里只出现 `gpt-image-2`。
+- 只有用户明确要求，并且确认该 key 的分组有可用文本模型时，才允许 `--endpoint responses` 加显式 `--responses-model`。CLI 不再提供默认文本模型，缺失时会直接报错；请求前还会用 `/v1/models` 校验一次。
+- 如果请求里出现 `gpt-5.5` 或其它文本模型，说明走错了路由，不是本 skill 的默认行为。
+
 ## Workflow
 
 1. Work from the skill root that contains this `SKILL.md`.
@@ -66,7 +74,7 @@ node dist/openai_4k_image_generator.js \
 
 - With `--input-image`, the default `images` mode automatically uses `/v1/images/edits`. Explicit `--endpoint edits` is also supported and requires an input image. Paths, HTTP(S) URLs, and data URLs are accepted.
 - This route uses the selected image model directly (default `gpt-image-2`), without a client-selected text model. Prefer it for image-only API-key groups.
-- Use `--endpoint responses --responses-model MODEL` only when that workflow is intended and the key's group supports the selected text model. Do not guess text models or automatically retry through Responses after an ambiguous edit outcome.
+- Use `--endpoint responses --responses-model MODEL` only when the user explicitly requires it and the key's group is confirmed to support that text model. Never guess a text model (`gpt-5.5` is retired), and do not fall back to Responses after an ambiguous edit outcome.
 - The Node parser accepts both `image_edit.completed` / `image_edit.partial_image` and `image_generation.*` events. Partials are never treated as final images. The Python fallback does not implement this direct-edit workflow; use the compiled Node entrypoint for edits.
 - Use a new output directory or prefix to preserve the original. If a request produces no final image, report the diagnostic before retrying; do not automatically resend a potentially completed paid request.
 
@@ -77,6 +85,7 @@ node dist/openai_4k_image_generator.js \
 - Treat 4K as explicit pixel sizes: `3840x2160` or `2160x3840`.
 - Streaming is disabled by default because some sub2api groups/upstream models reject `stream=true`. Do not enable it unless the user explicitly asks and the upstream is confirmed to support it.
 - `*-partial-XX.png` files are diagnostics only; final images are saved as `<prefix>-XX.png`.
-- `openai_4k_image_request.py` is a standalone Python fallback that supports `/v1/images/generations`, `/v1/responses`, `--input-image`, non-streaming requests by default, opt-in SSE via `--stream`, and `--dry-run`.
+- `gpt-5.5` is retired on ChatGPT-sign-in upstreams. Do not send it, and do not use the Responses text-model route for image-only groups.
+- `openai_4k_image_request.py` is a standalone Python fallback that supports `/v1/images/generations`, `/v1/responses` (explicit `--responses-model` required), `--input-image`, non-streaming requests by default, opt-in SSE via `--stream`, and `--dry-run`.
 - After editing TypeScript, run `npm test` and `npm run build`; distribute the rebuilt `dist/` together with the source so the normal entrypoint includes the fix.
 - The bundled `dist/` directory is enough for normal use; use `scripts/` only for development or debugging.

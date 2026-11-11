@@ -16,7 +16,6 @@ export const SIZE_OPTIONS = [
 export const DEFAULT_SIZE = SIZE_OPTIONS[5];
 export const DEFAULT_QUALITY = "high";
 export const DEFAULT_IMAGES_MODEL = "gpt-image-2";
-export const DEFAULT_RESPONSES_MODEL = "gpt-5.4-mini";
 export const DEFAULT_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
   "AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -53,7 +52,8 @@ export function defaultOptions(): Options {
     userAgent: env.SUB2API_USER_AGENT || DEFAULT_USER_AGENT,
     endpoint: "images",
     imageModel: DEFAULT_IMAGES_MODEL,
-    responsesModel: DEFAULT_RESPONSES_MODEL,
+    // No default text model: the Responses route must name one explicitly.
+    responsesModel: "",
     inputImage: "",
     size: DEFAULT_SIZE,
     quality: DEFAULT_QUALITY,
@@ -190,9 +190,10 @@ Options:
                                  to the user config (survives skill reinstalls)
   --base-url URL                 Defaults to SUB2API_BASE_URL or http://127.0.0.1:8080
   --api-key KEY                  Defaults to SUB2API_API_KEY
-  --endpoint images|edits|responses  Defaults to images; input image selects edits
+  --endpoint images|edits|responses  Defaults to images; input image selects edits.
+                                 Do not use responses for image-only groups: it sends a text model.
   --image-model MODEL            Defaults to gpt-image-2
-  --responses-model MODEL        Defaults to gpt-5.4-mini
+  --responses-model MODEL        Required only with --endpoint responses; no default, never guess it
   --input-image PATH_OR_URL      Edit a local image, URL, or data URL; required for edits
   --size WIDTHxHEIGHT            Defaults to 3840x2160
   --quality QUALITY              Defaults to high

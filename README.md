@@ -186,7 +186,7 @@ python .\openai_4k_image_request.py `
 Python 脚本支持：
 
 - `/v1/images/generations`：默认 endpoint
-- `/v1/responses`：通过 `--endpoint responses` 启用
+- `/v1/responses`：高级逃生口，仅当分组有可用文本模型时使用；必须显式 `--responses-model`，不要猜（`gpt-5.5` 已下架）
 - `--input-image ./input.png`：在 Responses API 中附带本地图片、URL 或 data URL
 - 默认非流式请求；仅显式 `--stream` 且上游支持时解析 SSE 的 final image 和 partial image event
 - `--dry-run`：只打印 URL 和 JSON body，不发送请求
@@ -208,7 +208,8 @@ python .\openai_4k_image_request.py "test prompt" --dry-run
 - `--size 3840x2160`：横向 4K
 - `--size 2160x3840`：纵向 4K
 - `--endpoint images`：使用 `/v1/images/generations`
-- `--endpoint responses`：使用 `/v1/responses`
+- `--endpoint responses`：高级逃生口，顶层 `model` 是文本模型，图片分组不可用；必须显式 `--responses-model`
+- `--responses-model MODEL`：仅配合 `--endpoint responses`，没有默认值，不要猜 `gpt-5.5`
 - `--input-image ./input.png`：配合 `--endpoint responses` 使用 input image
 - `--no-stream`：默认行为；不要开启流式
 - `--stream`：逃生口，仅当用户明确要求且上游确认支持时使用
@@ -280,6 +281,7 @@ npx skills add CaroLe-prw/sub2api-image --list
 - `1010`：请求到达 sub2api 前被 Cloudflare 拦截。为 `/v1/*` 添加或调整 WAF Skip rule。
 - `524`：请求已到达 origin，但没有在限定时间内完成。默认不要为此开启流式；优先加大 `--timeout`、检查服务端 keepalive，或换更快的模型/分组。仅在上游确认支持且用户明确要求时才用 `--stream`。
 - `partial image received`：仅在显式流式时出现，说明 stream 仍然存活，上游图片生成已经开始。
+- 请求日志里出现 `gpt-5.5` 或其它文本模型：说明走了 Responses 路由或内置 image tool，不是本 skill 的默认路径；改用默认 images/edits（`model` 只有 `gpt-image-2`）。
 - `*-partial-XX.png`：partial diagnostic image，不是最终 4K 输出。
 - `<prefix>-XX.png`：最终保存的图片。
 
