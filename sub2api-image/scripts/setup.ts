@@ -2,8 +2,10 @@ import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { platform, stdout } from "node:process";
 import { ReadStream } from "node:tty";
 
+import { DEFAULT_IMAGES_MODEL } from "./args.js";
 import { applyConfig, saveUserConfig, userConfigPath } from "./config.js";
 import { UsageError } from "./errors.js";
+import { listModels } from "./models.js";
 import type { Options } from "./types.js";
 
 export interface Credentials {
@@ -14,6 +16,7 @@ export interface Credentials {
 export interface SetupFlags {
   baseUrlProvided: boolean;
   apiKeyProvided: boolean;
+  imageModelProvided?: boolean;
 }
 
 export function validateBaseUrl(raw: string): string {
@@ -166,7 +169,7 @@ export async function runSetup(
   options: Options,
   flags: SetupFlags = { baseUrlProvided: false, apiKeyProvided: false },
   runtime: SetupRuntime = createRuntime(),
-): Promise<{ credentials: Credentials; path: string }> {
+): Promise<{ credentials: Credentials; imageModel: string; path: string }> {
   try {
     return await collectAndSave(options, flags, runtime);
   } finally {
@@ -174,11 +177,44 @@ export async function runSetup(
   }
 }
 
+async function selectImageModel(options: Options, preferred: string, prompt: PromptFn): Promise<string> {
+  const confirm = await prompt(`确认使用输入的 API Key 查询 ${options.baseUrl} 的模型？[Y/n]: `, false);
+  if (confirm.trim() && !/^y(es)?$/i.test(confirm.trim())) {
+    throw new UsageError("已取消配置");
+  }
+
+  let ids: string[] = [];
+  try {
+    ids = await listModels(options);
+    if (!ids.length) stdout.write("服务未返回模型。\n");
+  } catch (error) {
+    const status = error instanceof Error && /^HTTP \d{3}$/.test(error.message) ? `（${error.message}）` : "";
+    stdout.write(`获取模型列表失败${status}。\n`);
+  }
+
+  const fallback = ids.length && !ids.includes(preferred) ? ids[0] : preferred;
+  if (ids.length) {
+    stdout.write("此 Key 可见的模型，请选择支持图片生成的模型：\n");
+    ids.forEach((id, index) => stdout.write(`  ${index + 1}. ${id}\n`));
+    stdout.write("  0. 手动输入模型 ID\n");
+    while (true) {
+      const answer = (await prompt(`输入编号（回车使用 ${fallback}）: `, false)).trim();
+      if (!answer) return fallback;
+      if (answer === "0") break;
+      const index = Number(answer) - 1;
+      if (/^[1-9]\d*$/.test(answer) && index < ids.length) return ids[index];
+      stdout.write(`请输入 0 到 ${ids.length} 之间的整数。\n`);
+    }
+  }
+  const answer = await prompt(`SUB2API_IMAGE_MODEL（输入模型 ID，回车使用 ${fallback}）: `, false);
+  return answer.trim() || fallback;
+}
+
 async function collectAndSave(
   options: Options,
   flags: SetupFlags,
   runtime: SetupRuntime,
-): Promise<{ credentials: Credentials; path: string }> {
+): Promise<{ credentials: Credentials; imageModel: string; path: string }> {
   let baseUrl = flags.baseUrlProvided ? options.baseUrl.trim() : "";
   let apiKey = flags.apiKeyProvided ? options.apiKey.trim() : "";
 
@@ -231,9 +267,18 @@ async function collectAndSave(
     }
   }
 
+  let imageModel = options.imageModel.trim() || DEFAULT_IMAGES_MODEL;
+  if (runtime.interactive && !(flags.baseUrlProvided && flags.apiKeyProvided) && !flags.imageModelProvided) {
+    imageModel = await selectImageModel({ ...options, ...credentials }, imageModel, runtime.prompt);
+  }
+  if (/[\r\n]/.test(imageModel)) {
+    throw new UsageError("SUB2API_IMAGE_MODEL 必须为单行模型 ID");
+  }
+
   const values: Record<string, string> = {
     SUB2API_BASE_URL: credentials.baseUrl,
     SUB2API_API_KEY: credentials.apiKey,
+    SUB2API_IMAGE_MODEL: imageModel,
   };
   const userAgent = options.userAgent.trim();
   if (userAgent && !/^Mozilla\//.test(userAgent)) {
@@ -242,14 +287,15 @@ async function collectAndSave(
 
   const path = saveUserConfig(values);
   applyConfig(values);
-  return { credentials, path };
+  return { credentials, imageModel, path };
 }
 
-export function describeSavedSetup(result: { credentials: Credentials; path: string }): string {
+export function describeSavedSetup(result: { credentials: Credentials; imageModel: string; path: string }): string {
   let message =
     `已保存凭据到 ${result.path}\n` +
     `  SUB2API_BASE_URL=${result.credentials.baseUrl}\n` +
-    `  SUB2API_API_KEY=${result.credentials.apiKey.slice(0, 6)}...（已隐藏）`;
+    `  SUB2API_API_KEY=${result.credentials.apiKey.slice(0, 6)}...（已隐藏）\n` +
+    `  SUB2API_IMAGE_MODEL=${result.imageModel}`;
   if (projectEnvShadowsConfig()) {
     message += "\n\n注意：当前目录的 .env 也会提供凭据，且优先级高于用户配置。若要以上面的设置为准，请删除或改名该 .env。";
   }

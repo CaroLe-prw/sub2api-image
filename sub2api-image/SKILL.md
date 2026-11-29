@@ -19,7 +19,7 @@ Use this skill when the user wants TypeScript/Node image generation or editing t
 
 - **不要传 `--endpoint responses`，也不要传 `--responses-model`。**
 - 原因：Responses 路由的顶层 `model` 必须是文本模型，图片模型只能放在 `tools[].model`。sub2api 的图片分组通常只开放图片模型，文本模型会被直接拒绝；`gpt-5.5` 已经下架，更不能拿它来生图。
-- 生图和改图一律走默认的 `/v1/images/generations` / `/v1/images/edits`，请求里只出现 `gpt-image-2`。
+- 生图和改图一律走默认的 `/v1/images/generations` / `/v1/images/edits`，请求使用配置的图片模型，默认 `gpt-image-2`。
 - 只有用户明确要求，并且确认该 key 的分组有可用文本模型时，才允许 `--endpoint responses` 加显式 `--responses-model`。CLI 不再提供默认文本模型，缺失时会直接报错；请求前还会用 `/v1/models` 校验一次。
 - 如果请求里出现 `gpt-5.5` 或其它文本模型，说明走错了路由，不是本 skill 的默认行为。
 
@@ -32,7 +32,7 @@ Use this skill when the user wants TypeScript/Node image generation or editing t
 node dist/openai_4k_image_generator.js --setup
 ```
 
-It writes `SUB2API_BASE_URL` and `SUB2API_API_KEY` to the user-level config
+Confirm the credentials to list models visible to the key. Select an image-capable model by number, press Enter for the displayed default, or enter `0` to type an ID. If discovery fails, setup accepts a manual ID. It writes `SUB2API_BASE_URL`, `SUB2API_API_KEY` and `SUB2API_IMAGE_MODEL` to the user-level config
 (`~/.config/sub2api-image/config.env`, `%APPDATA%\sub2api-image\config.env` on Windows, `$XDG_CONFIG_HOME` respected). That file lives outside the skill directory, so `skills add --copy` reinstalls keep it. Non-interactive shells can pass `--setup --base-url URL --api-key KEY` instead. A project `.env` or process environment still takes precedence over the saved config.
 
 3. Prefer the compiled JS entrypoint for normal use:

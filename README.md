@@ -14,7 +14,7 @@
 
 ## 一键安装（安装时直接输入 env）
 
-推荐这条命令，装完立刻提示你输入 base URL 和 API key，并保存到用户级配置：
+安装后输入 base URL 和 API key，确认后会显示这把 key 可见的模型。输入编号选择支持生图的模型，或输入 `0` 手动填写模型 ID。回车保留列表里的已配置模型，否则使用列表第一项。若列表为空或查询失败，可以手动填写或接受屏幕显示的默认值。选择会保存到用户级配置。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CaroLe-prw/sub2api-image/main/install.sh | bash
@@ -109,7 +109,7 @@ npx skills add CaroLe-prw/sub2api-image --skill sub2api-image --all --copy
 
 ## CLI 设置
 
-安装后只需运行一次配置命令，按提示输入 base URL 和 API key：
+安装后只需运行一次配置命令，按提示输入 base URL、API key 和可选的图片模型：
 
 ```bash
 node dist/openai_4k_image_generator.js --setup
@@ -130,6 +130,8 @@ node dist/openai_4k_image_generator.js --setup \
 ```env
 SUB2API_BASE_URL=https://your-sub2api.example.com
 SUB2API_API_KEY=sk-...
+# 可选，也可以用 --image-model 临时覆盖
+SUB2API_IMAGE_MODEL=gpt-image-2
 ```
 
 把 `https://your-sub2api.example.com` 替换成你自己的 sub2api 部署域名。也可以在命令里用 `--base-url https://your-sub2api.example.com` 覆盖。
@@ -281,7 +283,7 @@ npx skills add CaroLe-prw/sub2api-image --list
 - `1010`：请求到达 sub2api 前被 Cloudflare 拦截。为 `/v1/*` 添加或调整 WAF Skip rule。
 - `524`：请求已到达 origin，但没有在限定时间内完成。默认不要为此开启流式；优先加大 `--timeout`、检查服务端 keepalive，或换更快的模型/分组。仅在上游确认支持且用户明确要求时才用 `--stream`。
 - `partial image received`：仅在显式流式时出现，说明 stream 仍然存活，上游图片生成已经开始。
-- 请求日志里出现 `gpt-5.5` 或其它文本模型：说明走了 Responses 路由或内置 image tool，不是本 skill 的默认路径；改用默认 images/edits（`model` 只有 `gpt-image-2`）。
+- 请求日志里出现 `gpt-5.5` 或其它文本模型：说明走了 Responses 路由或内置 image tool，不是本 skill 的默认路径；改用默认 images/edits（`model` 默认为 `gpt-image-2`）。
 - `*-partial-XX.png`：partial diagnostic image，不是最终 4K 输出。
 - `<prefix>-XX.png`：最终保存的图片。
 

@@ -51,7 +51,7 @@ export function defaultOptions(): Options {
     apiKey: env.SUB2API_API_KEY || "",
     userAgent: env.SUB2API_USER_AGENT || DEFAULT_USER_AGENT,
     endpoint: "images",
-    imageModel: DEFAULT_IMAGES_MODEL,
+    imageModel: env.SUB2API_IMAGE_MODEL?.trim() || DEFAULT_IMAGES_MODEL,
     // No default text model: the Responses route must name one explicitly.
     responsesModel: "",
     inputImage: "",
@@ -186,13 +186,13 @@ Usage:
   npx tsx scripts/openai_4k_image_generator.ts "prompt" [options]
 
 Options:
-  --setup                        Prompt for SUB2API_BASE_URL / SUB2API_API_KEY and save them
+  --setup                        Save base URL, API key and optional image model
                                  to the user config (survives skill reinstalls)
   --base-url URL                 Defaults to SUB2API_BASE_URL or http://127.0.0.1:8080
   --api-key KEY                  Defaults to SUB2API_API_KEY
   --endpoint images|edits|responses  Defaults to images; input image selects edits.
                                  Do not use responses for image-only groups: it sends a text model.
-  --image-model MODEL            Defaults to gpt-image-2
+  --image-model MODEL            Defaults to SUB2API_IMAGE_MODEL or gpt-image-2
   --responses-model MODEL        Required only with --endpoint responses; no default, never guess it
   --input-image PATH_OR_URL      Edit a local image, URL, or data URL; required for edits
   --size WIDTHxHEIGHT            Defaults to 3840x2160

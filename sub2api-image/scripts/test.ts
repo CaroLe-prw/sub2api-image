@@ -195,35 +195,52 @@ test("setup rejects malformed values before writing config", async (t) => {
   assert.equal(existsSync(join(dir, "sub2api-image", "config.env")), false);
 });
 
-test("interactive setup prompts for both values and saves them", async (t) => {
+test("interactive setup confirms credentials and saves the selected model", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "sub2api-setup-tty-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const previousXdg = process.env.XDG_CONFIG_HOME;
+  const previousEnv = { ...process.env };
   process.env.XDG_CONFIG_HOME = dir;
   t.after(() => {
-    if (previousXdg === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = previousXdg;
+    for (const key of ["XDG_CONFIG_HOME", "SUB2API_IMAGE_MODEL", "SUB2API_API_KEY", "SUB2API_BASE_URL"]) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+    rmSync(dir, { recursive: true, force: true });
   });
 
-  const asked: string[] = [];
-  const result = await runSetup(
-    parseArgs([]),
+  const models = ["alpha", "beta", "beta"];
+  let status = 200;
+  const requests = t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "https://tty.example.com/v1/models");
+    assert.equal(new Headers(init.headers).get("Authorization"), "Bearer sk-interactive-987654321");
+    return new Response(JSON.stringify({ data: models.map(id => ({ id })) }), { status });
+  });
+  const setup = (answers: string[], preferred = "gpt-image-2") => runSetup(
+    { ...parseArgs([]), imageModel: preferred },
     { baseUrlProvided: false, apiKeyProvided: false },
     {
       interactive: true,
       prompt: async (question, mask) => {
-        asked.push(`${mask ? "secret" : "text"}:${question.trim()}`);
-        return mask ? "sk-interactive-987654321" : "https://tty.example.com";
+        if (question.startsWith("SUB2API_BASE_URL")) return "https://tty.example.com/v1/";
+        if (mask) return "sk-interactive-987654321";
+        const answer = answers.shift();
+        assert.notEqual(answer, undefined, question);
+        return answer!;
       },
     },
   );
 
-  assert.equal(asked.length, 2);
-  assert.match(asked[0], /^text:SUB2API_BASE_URL/);
-  assert.match(asked[1], /^secret:SUB2API_API_KEY/);
-  assert.equal(result.credentials.baseUrl, "https://tty.example.com");
-  const saved = readFileSync(join(dir, "sub2api-image", "config.env"), "utf8");
-  assert.match(saved, /^SUB2API_API_KEY=sk-interactive-987654321$/m);
+  await assert.rejects(setup(["n"]), /已取消/);
+  assert.equal(requests.mock.callCount(), 0);
+  assert.equal(existsSync(userConfigPath()), false);
+  assert.equal((await setup(["y", "3", "bad", "2"])).imageModel, "beta");
+  assert.match(readFileSync(userConfigPath(), "utf8"), /^SUB2API_IMAGE_MODEL=beta$/m);
+  assert.equal((await setup(["", ""])).imageModel, "alpha");
+  assert.equal((await setup(["", ""], "beta")).imageModel, "beta");
+  assert.equal((await setup(["", "0", "custom"])).imageModel, "custom");
+  models.length = 0;
+  assert.equal((await setup(["", "manual"])).imageModel, "manual");
+  status = 403;
+  assert.equal((await setup(["", ""], "saved-model")).imageModel, "saved-model");
 });
 
 test("looksLikeApiKey rejects short or whitespace-containing values", () => {
@@ -251,6 +268,7 @@ test("interactive setup refuses an implausible key unless confirmed", async (t) 
   await assert.rejects(reject, /已取消保存/);
   assert.equal(existsSync(join(dir, "sub2api-image", "config.env")), false);
 
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
   const confirmAnswers = ["https://short.example.com", "13112345", "y"];
   const saved = await runSetup(parseArgs([]), { baseUrlProvided: false, apiKeyProvided: false }, {
     interactive: true,

@@ -20,15 +20,15 @@ if load_dotenv is not None:
     load_dotenv()
 
 
-def _user_config_path() -> Path:
+def _user_config_dir() -> Path:
     """Mirror scripts/config.ts so Node and Python share one saved credential file."""
+    if os.name == "nt":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     xdg = os.environ.get("XDG_CONFIG_HOME", "").strip()
-    base = Path(xdg) if xdg else Path.home() / ".config"
-    return base / "sub2api-4k-image-generator" / "config.env"
+    return Path(xdg) if xdg else Path.home() / ".config"
 
 
-def _load_user_config() -> None:
-    path = _user_config_path()
+def _load_user_config(path: Path) -> None:
     if not path.is_file():
         return
     for raw_line in path.read_text(encoding="utf-8").splitlines():
@@ -42,7 +42,8 @@ def _load_user_config() -> None:
             os.environ[key] = value
 
 
-_load_user_config()
+for config_name in ("sub2api-image", "sub2api-4k-image-generator"):
+    _load_user_config(_user_config_dir() / config_name / "config.env")
 
 size_options = [
     "256x256",
@@ -331,7 +332,7 @@ def parse_args() -> argparse.Namespace:
         default="images",
         help="Use /v1/images/generations or /v1/responses.",
     )
-    parser.add_argument("--image-model", default=DEFAULT_IMAGES_MODEL)
+    parser.add_argument("--image-model", default=os.environ.get("SUB2API_IMAGE_MODEL", "").strip() or DEFAULT_IMAGES_MODEL)
     parser.add_argument(
         "--responses-model",
         default=DEFAULT_RESPONSES_MODEL,

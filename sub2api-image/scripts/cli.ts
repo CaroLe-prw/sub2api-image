@@ -4,6 +4,7 @@ import { parseArgs, printHelp } from "./args.js";
 import { loadUserConfig, userConfigPath } from "./config.js";
 import { UsageError } from "./errors.js";
 import { loadDotEnv, maskApiKey } from "./env.js";
+import { listModels } from "./models.js";
 import { buildImagesPayload, buildResponsesPayload } from "./payload.js";
 import { requestJson, requestStream } from "./request.js";
 import { responseSummary, saveImages, savePartialImages } from "./save.js";
@@ -43,35 +44,18 @@ async function ensureResponsesModelAvailable(options: Options): Promise<void> {
     );
   }
 
-  const baseUrl = options.baseUrl.trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+  let ids: string[];
   try {
-    const response = await fetch(`${baseUrl}/v1/models`, {
-      headers: {
-        Authorization: `Bearer ${options.apiKey}`,
-        Accept: "application/json",
-        "User-Agent": options.userAgent.trim(),
-      },
-      signal: AbortSignal.timeout(Math.min(options.timeout, 15) * 1000),
-    });
-    if (!response.ok) {
-      return;
-    }
-    const body = (await response.json()) as { data?: Array<{ id?: unknown }> };
-    const ids = (body.data ?? [])
-      .map((item) => (typeof item.id === "string" ? item.id : ""))
-      .filter((id): id is string => Boolean(id));
-    if (ids.length === 0 || ids.includes(model)) {
-      return;
-    }
+    ids = await listModels(options);
+  } catch {
+    // Best effort: /v1/models may be unavailable; keep the original request.
+    return;
+  }
+  if (ids.length && !ids.includes(model)) {
     throw new UsageError(
       `Model "${model}" is not available to this API key. Available models: ${ids.slice(0, 12).join(", ")}. ` +
         "The Responses route is not usable for image-only groups; use the default images/edits route (gpt-image-2).",
     );
-  } catch (error) {
-    if (error instanceof UsageError) {
-      throw error;
-    }
-    // Best effort: /v1/models may be unavailable; keep the original request.
   }
 }
 
@@ -83,6 +67,7 @@ export async function run(rawArgs = argv.slice(2)): Promise<number> {
   const flags = {
     baseUrlProvided: rawArgs.includes("--base-url"),
     apiKeyProvided: rawArgs.includes("--api-key"),
+    imageModelProvided: rawArgs.includes("--image-model"),
   };
   if (options.help) {
     printHelp();
@@ -106,6 +91,7 @@ export async function run(rawArgs = argv.slice(2)): Promise<number> {
     console.log(describeSavedSetup(result));
     options.apiKey = result.credentials.apiKey;
     options.baseUrl = result.credentials.baseUrl;
+    options.imageModel = result.imageModel;
   }
 
   console.log(`sub2api URL: ${options.baseUrl.trim()}`);

@@ -16,7 +16,7 @@
 #   SUB2API_SKILL_REPO=owner/repo        SUB2API_FORCE_SETUP=1   SUB2API_RUN_SETUP=0
 #
 # Environment (skips the credential prompt, useful for CI):
-#   SUB2API_BASE_URL, SUB2API_API_KEY
+#   SUB2API_BASE_URL, SUB2API_API_KEY, optional SUB2API_IMAGE_MODEL
 set -euo pipefail
 
 REPO="${SUB2API_SKILL_REPO:-CaroLe-prw/sub2api-image}"

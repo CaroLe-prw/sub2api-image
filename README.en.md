@@ -14,7 +14,7 @@ Use it when you need a local `SUB2API_BASE_URL` / `SUB2API_API_KEY` based image 
 
 ## One-command install (asks for env during install)
 
-Recommended: install and get prompted for the base URL and API key right away, saved to the user-level config:
+Enter the base URL and API key, then confirm to list models visible to that key. Select an image-capable model by number, or enter `0` to type a model ID. Enter accepts the configured model if listed, otherwise the first entry. If discovery fails or returns an empty list, type an ID or accept the displayed fallback. Setup saves your choice to the user-level config.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CaroLe-prw/sub2api-image/main/install.sh | bash
@@ -130,6 +130,8 @@ A project `.env` still works. Precedence is: process environment → `.env` next
 ```env
 SUB2API_BASE_URL=https://your-sub2api.example.com
 SUB2API_API_KEY=sk-...
+# Optional. Override per request with --image-model.
+SUB2API_IMAGE_MODEL=gpt-image-2
 ```
 
 Replace `https://your-sub2api.example.com` with your own deployed sub2api domain. You can also override it per command with `--base-url https://your-sub2api.example.com`.
@@ -279,7 +281,7 @@ npx skills add CaroLe-prw/sub2api-image --list
 - `1010`: Cloudflare blocked the request before it reached sub2api. Add or adjust WAF Skip rules for `/v1/*`.
 - `524`: The request reached the origin but did not complete fast enough. Do not enable streaming just to work around it; raise `--timeout`, check server-side keepalive, or use a faster model/group. Use `--stream` only when the upstream supports it and the user explicitly asks.
 - `partial image received`: only appears with explicit streaming; the stream is alive and upstream generation started.
-- `gpt-5.5` or another text model in request logs: that is the Responses route or the built-in image tool, not this skill's default. Use the default images/edits route where `model` is only `gpt-image-2`.
+- `gpt-5.5` or another text model in request logs: that is the Responses route or the built-in image tool, not this skill's default. Use the default images/edits route where `model` defaults to `gpt-image-2`.
 - `*-partial-XX.png`: Partial diagnostic image. It is not the final 4K output.
 - `<prefix>-XX.png`: Final saved image.
 
